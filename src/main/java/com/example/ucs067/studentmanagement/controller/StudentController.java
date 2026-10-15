@@ -1,83 +1,125 @@
+
 package com.example.ucs067.studentmanagement.controller;
 
 import com.example.ucs067.studentmanagement.Student;
+import com.example.ucs067.studentmanagement.repository.StudentRepository;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/students")
 public class StudentController {
 
-    private final List<Student> students = new ArrayList<>(
-            List.of(
-                    new Student(1, "Rahul", "rahul@example.com"),
-                    new Student(2, "Priya", "priya@example.com"),
-                    new Student(3, "Amit", "amit@example.com")
-            )
-    );
+    private final StudentRepository studentRepository;
+
+    public StudentController(StudentRepository studentRepository) {
+        this.studentRepository = studentRepository;
+    }
 
     // CREATE
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public Student addStudent(@RequestBody Student student) {
+    public ResponseEntity<Student> addStudent(
+            @RequestBody Student student) {
 
-        // Generate a new ID
-        int newId = students.stream()
-                .mapToInt(Student::getId)
-                .max()
-                .orElse(0) + 1;
+        // Let the database generate the ID
+        student.setId(null);
 
-        student.setId(newId);
-        students.add(student);
+        Student savedStudent = studentRepository.save(student);
 
-        return student;
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(savedStudent);
     }
 
-    // READ - Get all students
+    // READ: Get all students
     @GetMapping
     public List<Student> getAllStudents() {
-        return students;
+        return studentRepository.findAll();
     }
 
-    // READ - Get student by ID
+    // READ: Get student by ID
     @GetMapping("/{id}")
-    public Student getStudentById(@PathVariable int id) {
+    public ResponseEntity<Student> getStudentById(
+            @PathVariable Integer id) {
 
-        return students.stream()
-                .filter(student -> student.getId() == id)
-                .findFirst()
-                .orElse(null);
+        return studentRepository.findById(id)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     // UPDATE
     @PutMapping("/{id}")
-    public Student updateStudent(
-            @PathVariable int id,
-            @RequestBody Student updatedStudent
-    ) {
+    public ResponseEntity<Student> updateStudent(
+            @PathVariable Integer id,
+            @RequestBody Student updatedStudent) {
 
-        for (Student student : students) {
+        return studentRepository.findById(id)
+                .map(student -> {
+                    student.setName(updatedStudent.getName());
+                    student.setEmail(updatedStudent.getEmail());
 
-            if (student.getId() == id) {
+                    Student savedStudent =
+                            studentRepository.save(student);
 
-                student.setName(updatedStudent.getName());
-                student.setEmail(updatedStudent.getEmail());
-
-                return student;
-            }
-        }
-
-        return null;
+                    return ResponseEntity.ok(savedStudent);
+                })
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     // DELETE
     @DeleteMapping("/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteStudent(@PathVariable int id) {
+    public ResponseEntity<Void> deleteStudent(
+            @PathVariable Integer id) {
 
-        students.removeIf(student -> student.getId() == id);
+        if (!studentRepository.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
+
+        studentRepository.deleteById(id);
+
+        return ResponseEntity.noContent().build();
+    }
+
+    // EXPERIMENT 5: Derived queries
+
+    @GetMapping("/search/name/{name}")
+    public List<Student> searchByName(
+            @PathVariable String name) {
+
+        return studentRepository.findByName(name);
+    }
+
+    @GetMapping("/search/name/contains/{keyword}")
+    public List<Student> searchByNameContaining(
+            @PathVariable String keyword) {
+
+        return studentRepository.findByNameContaining(keyword);
+    }
+
+    @GetMapping("/search/email/{email}")
+    public List<Student> searchByEmail(
+            @PathVariable String email) {
+
+        return studentRepository.findByEmail(email);
+    }
+
+    // EXPERIMENT 5: Pagination
+
+    @GetMapping("/page")
+    public Page<Student> getStudentsPage(Pageable pageable) {
+        return studentRepository.findAll(pageable);
+    }
+
+    // EXPERIMENT 5: Sorting by name
+
+    @GetMapping("/sort/name")
+    public List<Student> getStudentsSortedByName() {
+        return studentRepository.findAll(Sort.by("name"));
     }
 }
