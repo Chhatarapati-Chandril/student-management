@@ -1,125 +1,111 @@
-
 package com.example.ucs067.studentmanagement.controller;
 
-import com.example.ucs067.studentmanagement.Student;
-import com.example.ucs067.studentmanagement.repository.StudentRepository;
-
+import com.example.ucs067.studentmanagement.dto.CourseRequest;
+import com.example.ucs067.studentmanagement.dto.CourseResponse;
+import com.example.ucs067.studentmanagement.dto.StudentRequest;
+import com.example.ucs067.studentmanagement.dto.StudentResponse;
+import com.example.ucs067.studentmanagement.service.StudentService;
+import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.net.URI;
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/students")
+@RequestMapping("/api/v1/students")
 public class StudentController {
 
-    private final StudentRepository studentRepository;
+    private final StudentService studentService;
 
-    public StudentController(StudentRepository studentRepository) {
-        this.studentRepository = studentRepository;
+    public StudentController(StudentService studentService) {
+        this.studentService = studentService;
     }
 
-    // CREATE
     @PostMapping
-    public ResponseEntity<Student> addStudent(
-            @RequestBody Student student) {
-
-        // Let the database generate the ID
-        student.setId(null);
-
-        Student savedStudent = studentRepository.save(student);
-
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(savedStudent);
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<StudentResponse> createStudent(@Valid @RequestBody StudentRequest request) {
+        StudentResponse created = studentService.createStudent(request);
+        URI location = ServletUriComponentsBuilder.fromCurrentRequest()
+                .path("/{id}")
+                .buildAndExpand(created.id())
+                .toUri();
+        return ResponseEntity.created(location).body(created);
     }
 
-    // READ: Get all students
     @GetMapping
-    public List<Student> getAllStudents() {
-        return studentRepository.findAll();
+    @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
+    public ResponseEntity<List<StudentResponse>> getAllStudents() {
+        return ResponseEntity.ok(studentService.getAllStudents());
     }
 
-    // READ: Get student by ID
     @GetMapping("/{id}")
-    public ResponseEntity<Student> getStudentById(
-            @PathVariable Integer id) {
-
-        return studentRepository.findById(id)
-                .map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.notFound().build());
+    @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
+    public ResponseEntity<StudentResponse> getStudentById(@PathVariable Integer id) {
+        return ResponseEntity.ok(studentService.getStudentById(id));
     }
 
-    // UPDATE
     @PutMapping("/{id}")
-    public ResponseEntity<Student> updateStudent(
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<StudentResponse> updateStudent(
             @PathVariable Integer id,
-            @RequestBody Student updatedStudent) {
-
-        return studentRepository.findById(id)
-                .map(student -> {
-                    student.setName(updatedStudent.getName());
-                    student.setEmail(updatedStudent.getEmail());
-
-                    Student savedStudent =
-                            studentRepository.save(student);
-
-                    return ResponseEntity.ok(savedStudent);
-                })
-                .orElseGet(() -> ResponseEntity.notFound().build());
+            @Valid @RequestBody StudentRequest request
+    ) {
+        return ResponseEntity.ok(studentService.updateStudent(id, request));
     }
 
-    // DELETE
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteStudent(
-            @PathVariable Integer id) {
-
-        if (!studentRepository.existsById(id)) {
-            return ResponseEntity.notFound().build();
-        }
-
-        studentRepository.deleteById(id);
-
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> deleteStudent(@PathVariable Integer id) {
+        studentService.deleteStudent(id);
         return ResponseEntity.noContent().build();
     }
 
-    // EXPERIMENT 5: Derived queries
-
     @GetMapping("/search/name/{name}")
-    public List<Student> searchByName(
-            @PathVariable String name) {
-
-        return studentRepository.findByName(name);
+    @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
+    public ResponseEntity<List<StudentResponse>> searchByName(@PathVariable String name) {
+        return ResponseEntity.ok(studentService.searchByName(name));
     }
 
     @GetMapping("/search/name/contains/{keyword}")
-    public List<Student> searchByNameContaining(
-            @PathVariable String keyword) {
-
-        return studentRepository.findByNameContaining(keyword);
+    @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
+    public ResponseEntity<List<StudentResponse>> searchByNameContaining(@PathVariable String keyword) {
+        return ResponseEntity.ok(studentService.searchByNameContaining(keyword));
     }
 
     @GetMapping("/search/email/{email}")
-    public List<Student> searchByEmail(
-            @PathVariable String email) {
-
-        return studentRepository.findByEmail(email);
+    @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
+    public ResponseEntity<List<StudentResponse>> searchByEmail(@PathVariable String email) {
+        return ResponseEntity.ok(studentService.searchByEmail(email));
     }
-
-    // EXPERIMENT 5: Pagination
 
     @GetMapping("/page")
-    public Page<Student> getStudentsPage(Pageable pageable) {
-        return studentRepository.findAll(pageable);
+    @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
+    public ResponseEntity<Page<StudentResponse>> getStudentsPage(Pageable pageable) {
+        return ResponseEntity.ok(studentService.getStudentsPage(pageable));
     }
 
-    // EXPERIMENT 5: Sorting by name
-
     @GetMapping("/sort/name")
-    public List<Student> getStudentsSortedByName() {
-        return studentRepository.findAll(Sort.by("name"));
+    @PreAuthorize("hasAnyRole('STUDENT', 'ADMIN')")
+    public ResponseEntity<List<StudentResponse>> getStudentsSortedByName() {
+        return ResponseEntity.ok(studentService.getStudentsSortedByName());
+    }
+
+    @PostMapping("/{studentId}/courses")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<CourseResponse> enrollCourse(
+            @PathVariable Integer studentId,
+            @Valid @RequestBody CourseRequest request
+    ) {
+        CourseResponse created = studentService.enrollCourse(studentId, request);
+        URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path("/api/v1/courses/{id}")
+                .buildAndExpand(created.id())
+                .toUri();
+        return ResponseEntity.created(location).body(created);
     }
 }
